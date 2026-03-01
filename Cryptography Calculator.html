@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<!-- saved from url=(0046)file:///C:/Users/lenovo/Downloads/index3'.html -->
+<html lang="id"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cryptography Calculator</title>
+<style>
+body{
+  font-family: 'Times New Roman', Times, serif, sans-serif;
+  background:#0080ff;
+  margin:0;
+  padding:20px;
+}
+.container{
+  max-width:1000px;
+  margin:auto;
+}
+.card{
+  background:white;
+  padding:20px;
+  border-radius:12px;
+  box-shadow:0 2px 8px rgba(0,0,0,0.05);
+  margin-bottom:20px;
+}
+h1{
+  color:#2563eb;
+}
+textarea, input, select{
+  width:100%;
+  padding:10px;
+  border-radius:8px;
+  border:1px solid #ccc;
+  margin-top:5px;
+}
+button{
+  padding:10px;
+  border:none;
+  border-radius:8px;
+  cursor:pointer;
+  font-weight:bold;
+}
+.encrypt{ background:#2563eb; color:white;}
+.decrypt{ background:#059669; color:white;}
+.copy{ background:#e2e8f0;}
+.flex{ display:flex; gap:10px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="card">
+<h1>Cryptography Calculator</h1>
+<p>Classic Cryptography</p>
+</div>
+
+<div class="card">
+<label>Choose Algoritm</label>
+<select id="cipherType">
+<option value="vigenere">Vigenere</option>
+<option value="affine">Affine</option>
+<option value="playfair">Playfair</option>
+<option value="hill">Hill (3x3)</option>
+<option value="enigma">Enigma (Simplified)</option>
+</select>
+
+<div id="settings"><label>Key</label><input id="vigKey" value="KEY"></div>
+</div>
+
+<div class="card">
+<label>Input</label>
+<textarea id="inputText" rows="5"></textarea>
+
+<div class="flex" style="margin-top:10px;">
+<button class="encrypt" onclick="processText(false)">Encryp</button>
+<button class="decrypt" onclick="processText(true)">Decryp</button>
+</div>
+</div>
+
+<div class="card">
+<label>Output</label>
+<textarea id="outputText" rows="5" readonly=""></textarea>
+<button class="copy" onclick="copyText()">Copy</button>
+</div>
+
+</div>
+
+<script>
+// ===================== HELPER =====================
+const mod = (n,m)=>((n%m)+m)%m;
+
+const gcd=(a,b)=>{
+while(b){ [a,b]=[b,a%b]; }
+return a;
+};
+
+const modInverse=(a,m)=>{
+a=mod(a,m);
+for(let x=1;x<m;x++){
+if(mod(a*x,m)===1) return x;
+}
+return 1;
+};
+
+// ===================== CIPHERS =====================
+
+// VIGENERE
+function vigenere(text,key,decrypt=false){
+key=key.toUpperCase().replace(/[^A-Z]/g,'');
+if(!key) return text;
+let result='',j=0;
+for(let i=0;i<text.length;i++){
+let c=text[i].toUpperCase();
+if(/[A-Z]/.test(c)){
+let p=c.charCodeAt(0)-65;
+let k=key[j%key.length].charCodeAt(0)-65;
+let val=decrypt?mod(p-k,26):mod(p+k,26);
+result+=String.fromCharCode(val+65);
+j++;
+}else result+=c;
+}
+return result;
+}
+
+// AFFINE
+function affine(text,a,b,decrypt=false){
+a=parseInt(a); b=parseInt(b);
+if(gcd(a,26)!==1) return "ERROR: A harus koprima 26";
+let aInv=modInverse(a,26);
+let result='';
+for(let c of text.toUpperCase()){
+if(/[A-Z]/.test(c)){
+let p=c.charCodeAt(0)-65;
+let val=decrypt?mod(aInv*(p-b),26):mod(a*p+b,26);
+result+=String.fromCharCode(val+65);
+}else result+=c;
+}
+return result;
+}
+
+// PLAYFAIR
+function generatePlayfairSquare(keyword){
+keyword=keyword.toUpperCase().replace(/[^A-Z]/g,'').replace(/J/g,'I');
+let alphabet="ABCDEFGHIKLMNOPQRSTUVWXYZ";
+let set=new Set();
+let square=[];
+for(let c of keyword+alphabet){
+if(!set.has(c)){
+square.push(c);
+set.add(c);
+}
+}
+let grid=[];
+for(let i=0;i<5;i++)
+grid.push(square.slice(i*5,i*5+5));
+return grid;
+}
+
+function findPos(grid,char){
+for(let r=0;r<5;r++)
+for(let c=0;c<5;c++)
+if(grid[r][c]===char) return [r,c];
+}
+
+function playfair(text,key,decrypt=false){
+let grid=generatePlayfairSquare(key);
+text=text.toUpperCase().replace(/[^A-Z]/g,'').replace(/J/g,'I');
+if(text.length%2!==0) text+='X';
+let result='';
+for(let i=0;i<text.length;i+=2){
+let [r1,c1]=findPos(grid,text[i]);
+let [r2,c2]=findPos(grid,text[i+1]);
+if(r1===r2){
+result+=grid[r1][mod(c1+(decrypt?-1:1),5)];
+result+=grid[r2][mod(c2+(decrypt?-1:1),5)];
+}else if(c1===c2){
+result+=grid[mod(r1+(decrypt?-1:1),5)][c1];
+result+=grid[mod(r2+(decrypt?-1:1),5)][c2];
+}else{
+result+=grid[r1][c2];
+result+=grid[r2][c1];
+}
+}
+return result;
+}
+
+// HILL 3x3
+function hill(text,matrixStr,decrypt=false){
+let parts=matrixStr.split(',').map(x=>parseInt(x.trim()));
+if(parts.length!==9) return "ERROR: butuh 9 angka";
+let [a,b,c,d,e,f,g,h,i]=parts.map(x=>mod(x,26));
+let det=mod(a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g),26);
+if(det===0||gcd(det,26)!==1) return "ERROR: matriks tidak invertible";
+let matrix=[[a,b,c],[d,e,f],[g,h,i]];
+if(decrypt){
+let detInv=modInverse(det,26);
+let adj=[
+[ e*i-f*h, -(b*i-c*h), b*f-c*e ],
+[ -(d*i-f*g), a*i-c*g, -(a*f-c*d) ],
+[ d*h-e*g, -(a*h-b*g), a*e-b*d ]
+];
+matrix=adj.map(row=>row.map(x=>mod(x*detInv,26)));
+}
+text=text.toUpperCase().replace(/[^A-Z]/g,'');
+while(text.length%3!==0) text+='X';
+let result='';
+for(let k=0;k<text.length;k+=3){
+let p=[text.charCodeAt(k)-65,
+text.charCodeAt(k+1)-65,
+text.charCodeAt(k+2)-65];
+for(let r=0;r<3;r++){
+let val=0;
+for(let c=0;c<3;c++)
+val+=matrix[r][c]*p[c];
+result+=String.fromCharCode(mod(val,26)+65);
+}
+}
+return result;
+}
+
+// ENIGMA simplified
+const ROTOR_I="EKMFLGDQVZNTOWYHXUSPAIBRCJ";
+const REFLECTOR="YRUHQSLDPXNGOKMIEBFZCWVJAT";
+
+function enigma(text,pos="AAA"){
+let p=pos.toUpperCase();
+let shift=p.charCodeAt(0)-65;
+let result='';
+for(let c of text.toUpperCase()){
+if(!/[A-Z]/.test(c)){ result+=c; continue;}
+let val=(c.charCodeAt(0)-65+shift)%26;
+val=ROTOR_I.charCodeAt(val)-65;
+val=REFLECTOR.charCodeAt(val)-65;
+result+=String.fromCharCode(val+65);
+shift=(shift+1)%26;
+}
+return result;
+}
+
+// ===================== PROCESS =====================
+function processText(decrypt){
+let type=document.getElementById("cipherType").value;
+let input=document.getElementById("inputText").value;
+let output="";
+switch(type){
+case "vigenere":
+output=vigenere(input,document.getElementById("vigKey").value,decrypt);
+break;
+case "affine":
+output=affine(input,
+document.getElementById("affA").value,
+document.getElementById("affB").value,
+decrypt);
+break;
+case "playfair":
+output=playfair(input,document.getElementById("pfKey").value,decrypt);
+break;
+case "hill":
+output=hill(input,document.getElementById("hillMatrix").value,decrypt);
+break;
+case "enigma":
+output=enigma(input,document.getElementById("enigPos").value);
+break;
+}
+document.getElementById("outputText").value=output;
+}
+
+function copyText(){
+navigator.clipboard.writeText(document.getElementById("outputText").value);
+alert("Hasil disalin!");
+}
+
+// ===================== SETTINGS UI =====================
+const settingsDiv=document.getElementById("settings");
+document.getElementById("cipherType").addEventListener("change",renderSettings);
+
+function renderSettings(){
+let type=document.getElementById("cipherType").value;
+if(type==="vigenere"){
+settingsDiv.innerHTML=`<label>Key</label><input id="vigKey" value="KEY">`;
+}
+if(type==="affine"){
+settingsDiv.innerHTML=`
+<label>A</label><input id="affA" value="5">
+<label>B</label><input id="affB" value="8">`;
+}
+if(type==="playfair"){
+settingsDiv.innerHTML=`<label>Keyword</label><input id="pfKey" value="PLAYFAIR">`;
+}
+if(type==="hill"){
+settingsDiv.innerHTML=`<label>Matriks 3x3</label><input id="hillMatrix" value="1,2,3,0,1,4,5,6,0">`;
+}
+if(type==="enigma"){
+settingsDiv.innerHTML=`<label>Posisi Awal</label><input id="enigPos" value="AAA">`;
+}
+}
+
+renderSettings();
+</script>
+<!-- Code injected by live-server -->
+<script>
+	// <![CDATA[  <-- For SVG support
+	if ('WebSocket' in window) {
+		(function () {
+			function refreshCSS() {
+				var sheets = [].slice.call(document.getElementsByTagName("link"));
+				var head = document.getElementsByTagName("head")[0];
+				for (var i = 0; i < sheets.length; ++i) {
+					var elem = sheets[i];
+					var parent = elem.parentElement || head;
+					parent.removeChild(elem);
+					var rel = elem.rel;
+					if (elem.href && typeof rel != "string" || rel.length == 0 || rel.toLowerCase() == "stylesheet") {
+						var url = elem.href.replace(/(&|\?)_cacheOverride=\d+/, '');
+						elem.href = url + (url.indexOf('?') >= 0 ? '&' : '?') + '_cacheOverride=' + (new Date().valueOf());
+					}
+					parent.appendChild(elem);
+				}
+			}
+			var protocol = window.location.protocol === 'http:' ? 'ws://' : 'wss://';
+			var address = protocol + window.location.host + window.location.pathname + '/ws';
+			var socket = new WebSocket(address);
+			socket.onmessage = function (msg) {
+				if (msg.data == 'reload') window.location.reload();
+				else if (msg.data == 'refreshcss') refreshCSS();
+			};
+			if (sessionStorage && !sessionStorage.getItem('IsThisFirstTime_Log_From_LiveServer')) {
+				console.log('Live reload enabled.');
+				sessionStorage.setItem('IsThisFirstTime_Log_From_LiveServer', true);
+			}
+		})();
+	}
+	else {
+		console.error('Upgrade your browser. This Browser is NOT supported WebSocket for Live-Reloading.');
+	}
+	// ]]>
+</script>
+
+
+</body></html>
